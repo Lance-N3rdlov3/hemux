@@ -1,0 +1,33 @@
+# Secrets & credentials — never commit
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.pem.*
+id_rsa
+id_ed25519
+id_ecdsa
+credentials.json
+secrets.yaml
+secrets.yml
+*.secret
+*.token
+.tokens
+
+# Agent / tooling state (non-project, private)
+.agents/
+.hermes/
+.history/
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.idea/
+.vscode/
+*.log
