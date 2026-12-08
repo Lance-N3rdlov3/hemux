@@ -1,0 +1,59 @@
+.TH HERMES-TMUX 1 "December 2026" "hermes-tmux" "User Commands"
+.SH NAME
+hermes-tmux \- real-time three-pane tmux watcher and SSH bootstrapper for Hermes Agent
+.SH SYNOPSIS
+.B hermes-watch
+[\fB\-h\fR|\fB\-\-help\fR] [\fItarget_dir\fR] [\fIsession_name\fR]
+.br
+.B hermes-ssh
+[\fB\-h\fR|\fB\-\-help\fR] \fIhost\fR [\fIremote_dir\fR] [\fIsession_name\fR]
+.br
+.B hermes-detach
+[\fB\-h\fR|\fB\-\-help\fR] [\fIsession_name\fR]
+.br
+.B hermes-kill
+[\fB\-h\fR|\fB\-\-help\fR] [\fIsession_name\fR]
+.br
+.B hermes-sync
+[\fB\-h\fR|\fB\-\-help\fR] \fIhost\fR
+.SH DESCRIPTION
+.B hermes-tmux
+provides a Zsh plugin and CLI suite to watch Hermes Agent run commands and edit files across three
+.BR tmux (1)
+panes: Hermes Agent on the left,
+.BR nvim (1)
+with live external-change reload on the top right, and a live log or git diff stream on the bottom right.
+.SH COMMANDS
+.TP
+.B hermes-watch\fR (\fBhw\fR)
+Creates or attaches/switches to a three-pane tmux session for \fItarget_dir\fR (default: current directory).
+.TP
+.B hermes-ssh\fR (\fBhssh\fR)
+Synchronizes the plugin and configuration to \fIhost\fR, then opens an interactive SSH session running \fBhermes-watch\fR.
+.TP
+.B hermes-detach\fR (\fBhd\fR)
+Detaches cleanly from the active or named tmux session and terminates orphaned local SSH port-forwarding or watcher processes tied to the session or host.
+.TP
+.B hermes-kill\fR (\fBhk\fR)
+Terminates the target or current tmux session and cleans up associated local port forwards or helper processes.
+.TP
+.B hermes-sync\fR (\fBhsync\fR)
+Idempotently installs the Zsh plugin, aliases, tmux configuration, and user-scoped manpage on \fIhost\fR.
+.SH ENVIRONMENT
+.TP
+.B HERMES_TMUX_MAIN_WIDTH
+Main pane width percentage for the \fBmain-vertical\fR tmux layout (default: \fB55%\fR).
+.TP
+.B HERMES_CMD
+Override command used to launch Hermes Agent (default: \fIhermes --tui\fR or \fIhermes chat\fR).
+.TP
+.B HERMES_LOG_FILE
+Path to a command or tool log file to tail in the bottom-right pane when present.
+.TP
+.B ZSH_CUSTOM\fR, \fBZDOTDIR\fR, \fBXDG_CONFIG_HOME\fR, \fBXDG_DATA_HOME
+Standard user directories used for plugin discovery and user-scoped data/manpath setup without root privileges.
+.SH SEE ALSO
+.BR tmux (1),
+.BR nvim (1),
+.BR ssh (1),
+.BR zsh (1)
