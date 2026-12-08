@@ -7,10 +7,12 @@ typeset -g HERMES_TMUX_PLUGIN_DIR="${0:A:h}"
 typeset -g HERMES_TMUX_MAIN_WIDTH="${HERMES_TMUX_MAIN_WIDTH:-55%}"
 typeset -g HERMES_CMD="${HERMES_CMD:-}"
 typeset -g HERMES_LOG_FILE="${HERMES_LOG_FILE:-}"
+typeset -g HERMES_TMUX_NO_ATTACH="${HERMES_TMUX_NO_ATTACH:-0}"
 typeset -gA _HERMES_SSH_PIDS=()
 typeset -gA _HERMES_WATCH_PIDS=()
 
 _hw_resolve_zsh_dir() {
+  emulate -L zsh
   if [[ -n "${ZSH_CUSTOM:-}" ]]; then
     print -r -- "$ZSH_CUSTOM"
   elif [[ -n "${ZDOTDIR:-}" ]]; then
@@ -21,11 +23,13 @@ _hw_resolve_zsh_dir() {
 }
 
 _hw_resolve_user_man_dir() {
+  emulate -L zsh
   local data_home="${XDG_DATA_HOME:-$HOME/.local/share}"
   print -r -- "${data_home}/man"
 }
 
 _hw_install_user_manpage() {
+  emulate -L zsh
   local src_man="${HERMES_TMUX_PLUGIN_DIR}/man/man1/hermes-tmux.1"
   local user_man_root
   user_man_root="$(_hw_resolve_user_man_dir)"
@@ -50,6 +54,7 @@ _hw_install_user_manpage() {
 }
 
 _hw_resolve_plugin_file() {
+  emulate -L zsh
   local base_dir
   base_dir="$(_hw_resolve_zsh_dir)"
   if [[ -f "${base_dir}/plugins/hermes-tmux/hermes-tmux.plugin.zsh" ]]; then
@@ -62,6 +67,7 @@ _hw_resolve_plugin_file() {
 }
 
 _hw_find_tmux_conf() {
+  emulate -L zsh
   local candidates=(
     "${XDG_CONFIG_HOME:-$HOME/.config}/tmux/tmux.conf"
     "$HOME/.config/tmux/tmux.conf"
@@ -78,35 +84,46 @@ _hw_find_tmux_conf() {
 }
 
 _hw_inspect_tmux_conf() {
+  emulate -L zsh
   local conf
   conf="$(_hw_find_tmux_conf 2>/dev/null || true)"
+  local win_base=0
   local pane_base=0
   local has_mouse=0
+  local prefix="C-b"
   local plugins=()
 
   if [[ -n "$conf" && -f "$conf" ]]; then
-    grep -Eq 'set(-option)? -g pane-base-index 1' "$conf" && pane_base=1
-    grep -Eq 'set(-option)? -g mouse on' "$conf" && has_mouse=1
+    grep -Eq '^[[:space:]]*set(-option)?[[:space:]]+-g[[:space:]]+base-index[[:space:]]+1([[:space:]#]|$)' "$conf" && win_base=1
+    grep -Eq '^[[:space:]]*(set(-window)?(-option)?|setw)[[:space:]]+-g[[:space:]]+pane-base-index[[:space:]]+1([[:space:]#]|$)' "$conf" && pane_base=1
+    grep -Eq '^[[:space:]]*set(-option)?[[:space:]]+-g[[:space:]]+mouse[[:space:]]+on([[:space:]#]|$)' "$conf" && has_mouse=1
+
+    local detected_prefix
+    detected_prefix="$(awk '/^[[:space:]]*set(-option)?[[:space:]]+-g[[:space:]]+prefix[[:space:]]+/ { sub(/#.*/, ""); print $NF; exit }' "$conf" 2>/dev/null || true)"
+    [[ -n "$detected_prefix" ]] && prefix="$detected_prefix"
+
     local p
-    for p in tmux-resurrect tmux-continuum tmux-yank tmux-fzf extrakto; do
-      if grep -q "$p" "$conf"; then
+    for p in tmux-resurrect tmux-continuum tmux-yank tmux-fzf extrakto vim-tmux-navigator tmux-floax tmux-sessionx tmux-thumbs tmux-neolazygit; do
+      if grep -Eq "^[[:space:]]*[^#]*${p}" "$conf"; then
         plugins+=("$p")
       fi
     done
   fi
 
-  print -r -- "conf=${conf:-none} pane_base=${pane_base} mouse=${has_mouse} plugins=${(j:,:)plugins:-none}"
+  print -r -- "conf=${conf:-none} win_base=${win_base} pane_base=${pane_base} mouse=${has_mouse} prefix=${prefix} plugins=${(j:,:)plugins:-none}"
 }
 
 _hw_sanitize_name() {
-  local raw="$1"
+  emulate -L zsh
+  local raw="${1:-}"
   local clean="${raw//[^a-zA-Z0-9_-]/-}"
-  clean="${clean##-}"
-  clean="${clean%%-}"
+  while [[ "$clean" == -* ]]; do clean="${clean#-}"; done
+  while [[ "$clean" == *- ]]; do clean="${clean%-}"; done
   print -r -- "${clean:-workspace}"
 }
 
 _hw_hermes_cmd() {
+  emulate -L zsh
   if [[ -n "${HERMES_CMD:-}" ]]; then
     print -r -- "$HERMES_CMD"
     return 0
@@ -123,19 +140,21 @@ _hw_hermes_cmd() {
 }
 
 _hw_nvim_live_cmd() {
+  emulate -L zsh
   local target="${1:-.}"
   local q_target="${(q)target}"
-  local lua_reload='lua vim.o.autoread=true; vim.o.updatetime=300; vim.api.nvim_create_autocmd({"FocusGained","BufEnter","CursorHold","CursorHoldI"},{callback=function() if vim.fn.mode()~="c" then vim.cmd("checktime") end end})'
+  local lua_reload='lua vim.o.autoread=true; vim.o.updatetime=300; local function chk() if vim.fn.mode()~="c" and vim.fn.getcmdwintype()=="" then pcall(vim.cmd,"silent! checktime") end end; vim.api.nvim_create_autocmd({"FocusGained","BufEnter","CursorHold","CursorHoldI"},{callback=chk}); local t=(vim.uv or vim.loop).new_timer(); if t then t:start(350,350,vim.schedule_wrap(chk)) end'
   print -r -- "nvim --cmd 'set autoread updatetime=300' -c ${(q)lua_reload} ${q_target}"
 }
 
 _hw_stream_cmd() {
+  emulate -L zsh
   local dir="$1"
   local q_dir="${(q)dir}"
   if [[ -n "${HERMES_LOG_FILE:-}" && -e "${HERMES_LOG_FILE}" ]]; then
     print -r -- "tail -F ${(q)HERMES_LOG_FILE}"
   elif command -v watchexec >/dev/null 2>&1; then
-    print -r -- "cd ${q_dir} && watchexec -n -- git status -s && git diff --stat"
+    print -r -- "cd ${q_dir} && watchexec -c -n -- 'git status -s 2>/dev/null || ls -la; echo ---; git diff --stat 2>/dev/null || true'"
   elif command -v watch >/dev/null 2>&1; then
     print -r -- "cd ${q_dir} && watch -n 0.5 -c 'git status -s 2>/dev/null || ls -la; echo ---; git diff --stat 2>/dev/null || true'"
   else
@@ -145,7 +164,7 @@ _hw_stream_cmd() {
 
 _hw_help_watch() {
   cat <<'EOF'
-Usage: hermes-watch [-h|--help] [target_dir] [session_name]  (alias: hw)
+Usage: hermes-watch [-h|--help] [target_dir|target_file] [session_name]  (alias: hw)
 
 Creates or attaches/switches to a 3-pane tmux session for watching Hermes Agent:
   Pane 0 (left):         Hermes Agent TUI/CLI ($HERMES_CMD or hermes --tui)
@@ -153,8 +172,13 @@ Creates or attaches/switches to a 3-pane tmux session for watching Hermes Agent:
   Pane 2 (bottom-right): Live log ($HERMES_LOG_FILE) or git status/diff stream
 
 Arguments:
-  target_dir    Project or working directory (default: current directory)
+  target_dir    Project directory or specific file to inspect (default: current directory)
   session_name  tmux session name (default: hermes-<sanitized-dirname>)
+
+Environment:
+  HERMES_TMUX_MAIN_WIDTH  Main pane width percentage (default: 55%)
+  HERMES_CMD              Custom command to run in Pane 0
+  HERMES_LOG_FILE         Log file to tail in Pane 2 instead of git diff
 EOF
 }
 
@@ -231,10 +255,17 @@ hermes-watch() {
     return 1
   fi
 
-  local raw_dir="${1:-$PWD}"
-  local target_dir="${raw_dir:A}"
-  if [[ ! -d "$target_dir" ]]; then
-    print -u 2 -- "hermes-watch: directory does not exist: $target_dir"
+  local raw_target="${1:-$PWD}"
+  local resolved_target="${raw_target:A}"
+  local target_dir nvim_target
+  if [[ -f "$resolved_target" ]]; then
+    target_dir="${resolved_target:h}"
+    nvim_target="$resolved_target"
+  elif [[ -d "$resolved_target" ]]; then
+    target_dir="$resolved_target"
+    nvim_target="$resolved_target"
+  else
+    print -u 2 -- "hermes-watch: path does not exist: $resolved_target"
     return 1
   fi
 
@@ -243,33 +274,46 @@ hermes-watch() {
 
   local info_line
   info_line="$(_hw_inspect_tmux_conf)"
+  local win_base=0
   local pane_base=0
+  [[ "$info_line" == *"win_base=1"* ]] && win_base=1
   [[ "$info_line" == *"pane_base=1"* ]] && pane_base=1
 
-  if ! tmux has-session -t "$session" 2>/dev/null; then
+  if ! tmux has-session -t "=$session" 2>/dev/null; then
     local q_dir="${(q)target_dir}"
     local launch_hermes="cd ${q_dir} && ${hermes_bin_cmd}"
-    local nvim_cmd="$(_hw_nvim_live_cmd "$target_dir")"
+    local nvim_cmd="$(_hw_nvim_live_cmd "$nvim_target")"
     local stream_cmd="$(_hw_stream_cmd "$target_dir")"
 
     tmux new-session -d -s "$session" -c "$target_dir" "$launch_hermes"
     tmux set-option -t "$session" mouse on >/dev/null 2>&1 || true
 
-    local p0=$pane_base
-    local p1=$((pane_base + 1))
-    local p2=$((pane_base + 2))
+    local win_idx
+    win_idx="$(tmux list-windows -t "=$session" -F '#{window_index}' 2>/dev/null | head -n 1 || true)"
+    [[ -z "$win_idx" ]] && win_idx="$win_base"
 
-    tmux split-window -h -t "${session}:0.${p0}" -c "$target_dir" "$nvim_cmd"
-    tmux split-window -v -t "${session}:0.${p1}" -c "$target_dir" "$stream_cmd"
-    tmux select-layout -t "${session}:0" main-vertical >/dev/null 2>&1 || true
-    tmux set-window-option -t "${session}:0" main-pane-width "$HERMES_TMUX_MAIN_WIDTH" >/dev/null 2>&1 || true
-    tmux select-pane -t "${session}:0.${p0}" >/dev/null 2>&1 || true
+    local p0
+    p0="$(tmux list-panes -t "${session}:${win_idx}" -F '#{pane_index}' 2>/dev/null | head -n 1 || true)"
+    [[ -z "$p0" ]] && p0="$pane_base"
+    local p1=$((p0 + 1))
+
+    tmux split-window -h -t "${session}:${win_idx}.${p0}" -c "$target_dir" "$nvim_cmd"
+    tmux split-window -v -t "${session}:${win_idx}.${p1}" -c "$target_dir" "$stream_cmd"
+    tmux select-layout -t "${session}:${win_idx}" main-vertical >/dev/null 2>&1 || true
+    tmux set-window-option -t "${session}:${win_idx}" main-pane-width "$HERMES_TMUX_MAIN_WIDTH" >/dev/null 2>&1 || true
+    tmux select-layout -t "${session}:${win_idx}" main-vertical >/dev/null 2>&1 || true
+    tmux select-pane -t "${session}:${win_idx}.${p0}" >/dev/null 2>&1 || true
+  fi
+
+  if [[ "${HERMES_TMUX_NO_ATTACH:-0}" == "1" ]]; then
+    print -r -- "$session"
+    return 0
   fi
 
   if [[ -n "${TMUX:-}" ]]; then
-    tmux switch-client -t "$session"
+    tmux switch-client -t "=$session"
   else
-    tmux attach-session -t "$session"
+    tmux attach-session -t "=$session"
   fi
 }
 
@@ -311,30 +355,35 @@ hermes-sync() {
     b64_man=""
   fi
 
-  ssh "$host" "B64_PLUGIN='${b64_plugin}' B64_TMUX='${b64_tmux}' B64_MAN='${b64_man}' sh -s" <<'EOF'
+  ssh "$host" sh -s <<EOF
 set -eu
 
-ZSH_BASE_DIR="${ZSH_CUSTOM:-${ZDOTDIR:-${XDG_CONFIG_HOME:-$HOME/.config}/zsh}}"
-PLUGIN_DIR="${ZSH_BASE_DIR}/plugins/hermes-tmux"
-mkdir -p "$PLUGIN_DIR"
-printf '%s' "$B64_PLUGIN" | base64 -d > "${PLUGIN_DIR}/hermes-tmux.plugin.zsh"
+B64_PLUGIN='${b64_plugin}'
+B64_TMUX='${b64_tmux}'
+B64_MAN='${b64_man}'
 
-if [ -n "$B64_MAN" ]; then
-  USER_MAN_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/man/man1"
-  mkdir -p "$USER_MAN_DIR"
-  printf '%s' "$B64_MAN" | base64 -d > "${USER_MAN_DIR}/hermes-tmux.1"
+ZSH_BASE_DIR="\${ZSH_CUSTOM:-\${ZDOTDIR:-\${XDG_CONFIG_HOME:-\$HOME/.config}/zsh}}"
+PLUGIN_DIR="\${ZSH_BASE_DIR}/plugins/hermes-tmux"
+mkdir -p "\$PLUGIN_DIR/man/man1"
+printf '%s' "\$B64_PLUGIN" | base64 -d > "\${PLUGIN_DIR}/hermes-tmux.plugin.zsh"
+
+if [ -n "\$B64_MAN" ]; then
+  printf '%s' "\$B64_MAN" | base64 -d > "\${PLUGIN_DIR}/man/man1/hermes-tmux.1"
+  USER_MAN_DIR="\${XDG_DATA_HOME:-\$HOME/.local/share}/man/man1"
+  mkdir -p "\$USER_MAN_DIR"
+  printf '%s' "\$B64_MAN" | base64 -d > "\${USER_MAN_DIR}/hermes-tmux.1"
 fi
 
-RC_FILE="${ZDOTDIR:-$HOME}/.zshrc"
-touch "$RC_FILE"
-SOURCE_LINE="[ -f \"${PLUGIN_DIR}/hermes-tmux.plugin.zsh\" ] && source \"${PLUGIN_DIR}/hermes-tmux.plugin.zsh\""
-if ! grep -Fq "hermes-tmux.plugin.zsh" "$RC_FILE"; then
-  printf '\n# Hermes tmux Zsh plugin\n%s\n' "$SOURCE_LINE" >> "$RC_FILE"
+RC_FILE="\${ZDOTDIR:-\$HOME}/.zshrc"
+touch "\$RC_FILE"
+SOURCE_LINE="[ -f \"\${PLUGIN_DIR}/hermes-tmux.plugin.zsh\" ] && source \"\${PLUGIN_DIR}/hermes-tmux.plugin.zsh\""
+if ! grep -Fq "hermes-tmux.plugin.zsh" "\$RC_FILE"; then
+  printf '\n# Hermes tmux Zsh plugin\n%s\n' "\$SOURCE_LINE" >> "\$RC_FILE"
 fi
 
 ALIAS_BLOCK_BEGIN="# >>> hermes-tmux aliases >>>"
 ALIAS_BLOCK_END="# <<< hermes-tmux aliases <<<"
-ALIAS_SNIPPET="${ALIAS_BLOCK_BEGIN}
+ALIAS_SNIPPET="\${ALIAS_BLOCK_BEGIN}
 alias hw='hermes-watch'
 alias hssh='hermes-ssh'
 alias hd='hermes-detach'
@@ -343,21 +392,21 @@ alias hsync='hermes-sync'
 alias gs='git status -s'
 alias gd='git diff'
 alias tl='tmux ls'
-${ALIAS_BLOCK_END}"
+\${ALIAS_BLOCK_END}"
 
-if ! grep -Fq "$ALIAS_BLOCK_BEGIN" "$RC_FILE"; then
-  printf '\n%s\n' "$ALIAS_SNIPPET" >> "$RC_FILE"
+if ! grep -Fq "\$ALIAS_BLOCK_BEGIN" "\$RC_FILE"; then
+  printf '\n%s\n' "\$ALIAS_SNIPPET" >> "\$RC_FILE"
 fi
 
-if [ -n "$B64_TMUX" ]; then
-  TMUX_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/tmux"
-  mkdir -p "$TMUX_DIR"
-  printf '%s' "$B64_TMUX" | base64 -d > "${TMUX_DIR}/tmux.conf"
+if [ -n "\$B64_TMUX" ]; then
+  TMUX_DIR="\${XDG_CONFIG_HOME:-\$HOME/.config}/tmux"
+  mkdir -p "\$TMUX_DIR"
+  printf '%s' "\$B64_TMUX" | base64 -d > "\${TMUX_DIR}/tmux.conf"
 fi
 
 if command -v brew >/dev/null 2>&1; then
   for pkg in tmux neovim git; do
-    command -v "$pkg" >/dev/null 2>&1 || brew install "$pkg" 2>/dev/null || true
+    command -v "\$pkg" >/dev/null 2>&1 || brew install "\$pkg" 2>/dev/null || true
   done
 fi
 EOF
@@ -385,28 +434,39 @@ hermes-ssh() {
 
   hermes-sync "$host" || return 1
 
-  local q_dir="${(q)remote_dir}"
-  local q_sess="${(q)session}"
   local remote_cmd
-  if [[ -n "$session" ]]; then
-    remote_cmd="zsh -ic 'cd ${q_dir} && hermes-watch \"\$PWD\" ${q_sess}'"
+  if [[ "$remote_dir" == "~" ]]; then
+    remote_dir='$HOME'
+  elif [[ "$remote_dir" == "~/"* ]]; then
+    remote_dir="\$HOME/${(q)${remote_dir#~/}}"
   else
-    remote_cmd="zsh -ic 'cd ${q_dir} && hermes-watch'"
+    remote_dir="${(q)remote_dir}"
+  fi
+
+  local q_sess="${(q)session}"
+  if [[ -n "$session" ]]; then
+    remote_cmd="zsh -ic \"cd ${remote_dir} && hermes-watch \\\"\\\$PWD\\\" ${q_sess}\""
+  else
+    remote_cmd="zsh -ic \"cd ${remote_dir} && hermes-watch\""
   fi
 
   ssh -t "$host" "$remote_cmd"
 }
 
 _hw_cleanup_local_residuals() {
+  emulate -L zsh
   local target_pattern="${1:-}"
   local cleaned=0
 
   local line pid cmd
   while IFS= read -r line; do
-    pid="${line%% *}"
-    cmd="${line#* }"
-    [[ -z "$pid" || "$pid" == "$$" ]] && continue
-    if [[ "$cmd" == *"ssh "* && ( "$cmd" == *" -L "* || "$cmd" == *" -R "* || "$cmd" == *" -D "* || "$cmd" == *" -fN"* ) ]]; then
+    line="${line##[[:space:]]#}"
+    [[ -z "$line" ]] && continue
+    pid="${line%%[[:space:]]*}"
+    cmd="${line#${pid}}"
+    cmd="${cmd##[[:space:]]#}"
+    [[ -z "$pid" || "$pid" == "$$" || "$pid" == "$PPID" ]] && continue
+    if [[ ( "$cmd" == ssh\ * || "$cmd" == */ssh\ * ) && ( "$cmd" == *" -L "* || "$cmd" == *" -L"* || "$cmd" == *" -R "* || "$cmd" == *" -R"* || "$cmd" == *" -D "* || "$cmd" == *" -D"* || "$cmd" == *" -fN"* || "$cmd" == *" -Nf"* || "$cmd" == *" -N "* ) ]]; then
       if [[ -z "$target_pattern" || "$cmd" == *"$target_pattern"* ]]; then
         kill -TERM "$pid" 2>/dev/null && ((cleaned++)) || true
       fi
@@ -471,37 +531,51 @@ hermes-kill() {
   fi
 
   if [[ -n "$session" ]]; then
-    tmux kill-session -t "$session" 2>/dev/null || true
+    tmux kill-session -t "=$session" 2>/dev/null || tmux kill-session -t "$session" 2>/dev/null || true
   fi
 
   local removed
   removed="$(_hw_cleanup_local_residuals "$session")"
-  print -r -- "hermes-kill: stopped session '${session:-current}' and cleaned${removed} local process(es)."
+  print -r -- "hermes-kill: stopped session '${session:-current}' and cleaned ${removed} local process(es)."
 }
 
 _hw_complete_sessions() {
   local -a sessions
   if command -v tmux >/dev/null 2>&1; then
     sessions=(${(f)"$(tmux list-sessions -F '#S' 2>/dev/null || true)"})
+    sessions=(${sessions:#})
     _describe -t tmux-sessions 'tmux session' sessions
   fi
 }
 
 _hw_complete_ssh_hosts() {
-  local -a hosts
+  emulate -L zsh
+  local -aU hosts
   if [[ -r "$HOME/.ssh/config" ]]; then
-    hosts+=(${=${(M)${(f)"$(<"$HOME/.ssh/config")"}:#[Hh][Oo][Ss][Tt] ##*}#*[Hh][Oo][Ss][Tt] })
+    local line rest tok
+    for line in "${(@f)"$(<"$HOME/.ssh/config")"}"; do
+      line="${line##[[:space:]]#}"
+      line="${line%%#*}"
+      if [[ "$line" == [Hh][Oo][Ss][Tt][[:space:]]* ]]; then
+        rest="${line#[Hh][Oo][Ss][Tt]}"
+        for tok in ${=rest}; do
+          [[ "$tok" == *[\*\?!]* ]] && continue
+          hosts+=("$tok")
+        done
+      fi
+    done
   fi
   if command -v tailscale >/dev/null 2>&1; then
-    hosts+=(${=${(f)"$(tailscale status --peers=false --self=true 2>/dev/null | awk '{print $2}' || true)"}})
+    hosts+=(${=${(f)"$(tailscale status --peers=true --self=true 2>/dev/null | awk 'NF>=2 && $1 !~ /^#/ {print $2}' || true)"}})
   fi
+  hosts=(${hosts:#})
   _describe -t ssh-hosts 'ssh host' hosts
 }
 
 _hermes_watch_comp() {
   _arguments -s \
     '(-h --help)'{-h,--help}'[Show help]' \
-    '1:target directory:_directories' \
+    '1:target directory or file:_files' \
     '2:session name:_hw_complete_sessions'
 }
 
