@@ -1,12 +1,13 @@
 <div align="center">
 
-# 🏛️ H E M U X
+# 🏛️ H E M U X &nbsp;`v0.1.0`
 
 **The Live Three-Pane `tmux` Flight Deck for [Hermes Agent](https://github.com/NousResearch/hermes-agent)**  
 *Steer the agent on the left. Watch Neovim rewrite itself top-right. Stream live diffs and tool logs bottom-right.*  
 *Locally, over SSH, or across your Tailscale tailnet—with zero `sudo` and zero config clobbering.*
 
 <p>
+  <a href="#%EF%B8%8F-evolution--roadmap"><img src="https://img.shields.io/badge/Release-v0.1.0_(Initial_Launch)-cba6f7?style=for-the-badge" alt="Version v0.1.0" /></a>
   <a href="#-installation"><img src="https://img.shields.io/badge/Zsh-Plugin-89e051?style=for-the-badge&logo=zsh&logoColor=black" alt="Zsh Plugin" /></a>
   <a href="#-the-flight-deck-layout"><img src="https://img.shields.io/badge/tmux-3--Pane_Cockpit-1bb91f?style=for-the-badge&logo=tmux&logoColor=white" alt="tmux 3-Pane Cockpit" /></a>
   <a href="#-under-the-hood"><img src="https://img.shields.io/badge/Neovim-Live_Autoread-57a143?style=for-the-badge&logo=neovim&logoColor=white" alt="Neovim Live Autoread" /></a>
@@ -20,6 +21,7 @@
   <kbd><a href="#-command-arsenal">Commands</a></kbd> ·
   <kbd><a href="#-zero-config-ssh--tailscale-teleport">Remote Teleport</a></kbd> ·
   <kbd><a href="#%EF%B8%8F-configuration--environment">Configuration</a></kbd> ·
+  <kbd><a href="#%EF%B8%8F-evolution--roadmap">Roadmap</a></kbd> ·
   <kbd><a href="#-practical-field-notes">Field Notes</a></kbd>
 </p>
 
@@ -74,7 +76,7 @@ Running `hw` (`hermes-watch`) inside a project spins up (or re-attaches/switches
 | :--- | :--- | :--- | :--- |
 | **Pane 0** | Left (`55%`) | `hermes --tui` | `$HERMES_CMD`, or `hermes chat` if `--tui` is absent |
 | **Pane 1** | Top-Right | `nvim` with inline `autoread` + `checktime` + `350ms` `vim.uv` poll | Opens target directory or a specific passed file; never alters `init.lua` |
-| **Pane 2** | Bottom-Right | `tail -F "$HERMES_LOG_FILE"` (when set & present) | `watchexec` $\rightarrow$ `watch -n 0.5 -c` $\rightarrow$ pure POSIX shell `git status`/`git diff` loop |
+| **Pane 2** | Bottom-Right | `tail -F "$HERMES_LOG_FILE"` (when set & present) | Falls back in order: `watchexec`, then `watch -n 0.5 -c`, then a pure POSIX shell `git status` / `git diff` loop |
 
 ---
 
@@ -106,7 +108,7 @@ On load, it automatically installs `hermes-tmux(1)` into `${XDG_DATA_HOME:-~/.lo
 ### 2. Install the Zsh Plugin
 
 Hemux resolves your Zsh config directory in standard precedence order:  
-`$ZSH_CUSTOM` $\rightarrow$ `$ZDOTDIR` $\rightarrow$ `${XDG_CONFIG_HOME:-~/.config}/zsh`.
+`$ZSH_CUSTOM` &rsaquo; `$ZDOTDIR` &rsaquo; `${XDG_CONFIG_HOME:-~/.config}/zsh`.
 
 <details open>
 <summary><b>Method 1 — Standalone / Native Zsh (Recommended, Zero Plugin Manager Required)</b></summary>
@@ -366,6 +368,69 @@ hemux/
 └── tests/
     └── test_hemux.zsh             # Isolated end-to-end verification suite
 ```
+
+</details>
+
+---
+
+## 🗺️ Evolution & Roadmap
+
+Hemux grew organically from a raw three-pane `tmux` workflow into a zero-`sudo`, remote-aware Zsh plugin—and `v0.1.0` is just the foundation.
+
+```mermaid
+timeline
+    title Hemux Trajectory: From Ideation to Multi-Agent Cockpit
+    section Shipped (v0.1.0)
+      Phase 0 · Ideation       : 3-pane glass-box concept around Hermes Agent
+                               : Inline Neovim autoread + live git diff/log observation
+      Phase 1 · Shell Module   : Standalone hermes-tmux.zsh workflow (hw, hssh, hk)
+                               : Session persistence across SSH & Tailscale disconnects
+      Phase 2 · Host Awareness : Dynamic tmux.conf inspection (1-based indices, prefix, TPM)
+                               : Clean detach (hd) reaping orphaned SSH port-forward tunnels
+      Phase 3 · v0.1.0 Launch  : Full Zsh plugin, compdef Tab completions & rootless manpage
+                               : 350ms unfocused Neovim live-poll & 40-assertion E2E test suite
+    section Upcoming Horizons
+      Phase 4 · v0.2.0         : First-class Multi-Agent adapters (OpenCode, Claude Code, Codex, Gemini CLI, Aider)
+                               : Auto-follow active edited file in Neovim & delta syntax-highlighted diffs
+      Phase 5 · v0.3.0         : Polished Cockpit UI — themed status bar, pane badges, popup pickers (fzf/floax)
+                               : Parallel git-worktree swarm mode (watch multiple agents side-by-side)
+      Phase 6 · v1.0.0         : Interactive TUI launcher / control dashboard & Bash/Fish parity
+                               : Session recording, replay & one-flag browser streaming (ttyd)
+```
+
+### From Sketchpad to `v0.1.0` (Completed)
+- [x] **Ideation & Glass-Box Architecture:** Paired Hermes Agent (`Pane 0`) with a live-reloading Neovim buffer (`Pane 1`) and a real-time command/diff stream (`Pane 2`) so agent actions are visible without interrupting prompt turns.
+- [x] **Zero-Clobber Live Neovim Reloads:** Evolved from basic `FocusGained`/`CursorHold` `checktime` hooks to an inline 350ms `vim.uv` background timer so edits appear live in Pane 1 even while Pane 0 holds focus—without touching `init.lua`.
+- [x] **`tmux.conf` Intelligence & Tunnel Hygiene:** Added runtime detection for `base-index 1`, `pane-base-index 1`, custom prefixes, and TPM plugins, plus `hermes-detach` (`hd`) to sweep orphaned local SSH `-L`/`-R`/`-D`/`-fN` port forwards.
+- [x] **Idempotent SSH & Tailscale Teleport (`hsync` / `hssh`):** Streamed base64 payloads over SSH `stdin` to wire remote Zsh configs, aliases, `tmux.conf`, and user-scoped manual pages without `sudo`.
+- [x] **Standard Zsh Plugin, Completions & Automated Suite (`v0.1.0`):** Packaged as `hermes-tmux.plugin.zsh` with `-h`/`--help` across all commands, `compdef` completions (including Tailscale peers), rootless `man hermes-tmux`, and `tests/test_hemux.zsh`.
+
+### Where We're Heading Next
+
+<details open>
+<summary><b>🤖 `v0.2.0` — Multi-Agent Profiles & Smart Buffer Tracking</b></summary>
+
+- [ ] **Pluggable Coding Agent Adapters (`--agent` / `$HEMUX_AGENT`):** Out-of-the-box presets and log hooks not just for **Hermes Agent**, but also **OpenCode**, **Claude Code**, **OpenAI Codex CLI**, **Gemini CLI**, **Crush**, and **Aider**—turning Hemux into a universal coding-agent flight deck.
+- [ ] **Auto-Follow Active File Mode:** Optional Neovim RPC / watcher bridge that automatically jumps Pane 1 to whichever file and line the active coding agent just touched, highlighting changed hunks inline (`gitsigns` / diff marks).
+- [ ] **Rich Diff Renderer:** Automatic detection of `delta` or `difftastic` in Pane 2 for syntax-highlighted, side-by-side live diffs.
+
+</details>
+
+<details open>
+<summary><b>✨ `v0.3.0` — Polished Cockpit UI & Parallel Worktree Swarms</b></summary>
+
+- [ ] **Polished Cockpit Chrome:** Dedicated, non-invasive Hemux pane border headers, live agent activity indicators (thinking / running tool / idle), active model & token telemetry badges, and cohesive theme presets (Catppuccin, Tokyo Night, Gruvbox, Omarchy-native).
+- [ ] **Interactive Floating Pickers:** `fzf` / `tmux-floax` popup menus for switching active agent sessions, previewing remote Tailscale hosts before `hssh`, and toggling Pane 2 between tool logs, `git diff`, and test runners.
+- [ ] **Multi-Worktree Swarm Mode:** Spin up and tile/tab parallel isolated `git worktree` sessions so you can supervise 2–4 agents tackling independent tasks simultaneously without merge collisions.
+
+</details>
+
+<details>
+<summary><b>🚀 `v1.0.0` — Standalone TUI Dashboard, Replay & Cross-Shell Parity</b></summary>
+
+- [ ] **Interactive Cockpit TUI (`hemux`):** A sleek terminal dashboard for launching, inspecting, diff-reviewing, and pruning local + remote agent workspaces from one screen.
+- [ ] **Cross-Shell & Plugin Registry Publishing:** First-class support for **Bash** and **Fish** alongside Zsh, plus tap/AUR formulas (`brew install hemux`, `yay -S hemux`).
+- [ ] **One-Flag Team Sharing & Session Replay:** Built-in read-only `ttyd` / Tailscale Funnel sharing and lightweight asciinema-compatible turn timelines.
 
 </details>
 

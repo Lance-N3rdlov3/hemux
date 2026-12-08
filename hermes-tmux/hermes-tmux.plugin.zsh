@@ -1,7 +1,8 @@
-# hermes-tmux.plugin.zsh - Zsh plugin for watching Hermes Agent across 3 tmux panes
+# hermes-tmux.plugin.zsh - Zsh plugin for watching Hermes Agent across 3 tmux panes (v0.1.0)
 
 0="${${ZERO:-${0:#$ZSH_ARGZERO}}:-${(%):-%N}}"
 0="${${(M)0:#/*}:-$PWD/$0}"
+typeset -g HERMES_TMUX_VERSION="0.1.0"
 typeset -g HERMES_TMUX_PLUGIN_DIR="${0:A:h}"
 
 typeset -g HERMES_TMUX_MAIN_WIDTH="${HERMES_TMUX_MAIN_WIDTH:-55%}"
