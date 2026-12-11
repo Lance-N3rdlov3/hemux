@@ -68,9 +68,19 @@ compdef() {
   done
 }
 
-# Source the plugin and ensure interactive shell options aren't polluted
+# Source the plugin under aggressive command & global aliases (like Omarchy / user
+# dotfiles: grep='rg', cat='bat', global --help) to ensure no_aliases guards all internals
+alias grep='rg --color=auto'
+alias cat='bat --style=plain'
+alias -g -- --help='--help 2>&1 | cat'
 source "$PLUGIN_FILE"
-pass "Plugin sourced cleanly without polluting shell state"
+unalias grep cat 2>/dev/null || true
+unalias -- --help 2>/dev/null || true
+[[ -o aliases ]] || fail "Plugin failed to restore 'aliases' shell option after load"
+if [[ "${functions[_hw_inspect_tmux_conf]}" == *"rg --color"* ]]; then
+  fail "User 'grep' alias leaked into _hw_inspect_tmux_conf function body"
+fi
+pass "Plugin sourced cleanly under active user/global aliases without polluting shell state"
 
 # 2. Aliases & Completions
 for al in hw hssh hd hk hsync; do
@@ -232,12 +242,12 @@ RC_FILE="${ZDOTDIR:-$HOME}/.zshrc"
 touch "$RC_FILE"
 SOURCE_LINE="[ -f \"${PLUGIN_DIR}/hermes-tmux.plugin.zsh\" ] && source \"${PLUGIN_DIR}/hermes-tmux.plugin.zsh\""
 if ! grep -Fq "hermes-tmux.plugin.zsh" "$RC_FILE"; then
-  printf '\n# Hermes tmux Zsh plugin\n%s\n' "$SOURCE_LINE" >> "$RC_FILE"
+  printf '\n# >>> hermes-tmux loader >>>\n%s\n# <<< hermes-tmux loader <<<\n' "$SOURCE_LINE" >> "$RC_FILE"
 fi
-ALIAS_BLOCK_BEGIN="# >>> hermes-tmux aliases >>>"
-ALIAS_BLOCK_END="# <<< hermes-tmux aliases <<<"
-if ! grep -Fq "$ALIAS_BLOCK_BEGIN" "$RC_FILE"; then
-  printf '\n%s\nalias hw=hermes-watch\n%s\n' "$ALIAS_BLOCK_BEGIN" "$ALIAS_BLOCK_END" >> "$RC_FILE"
+HELPER_BLOCK_BEGIN="# >>> hermes-tmux remote helpers >>>"
+HELPER_BLOCK_END="# <<< hermes-tmux remote helpers <<<"
+if ! grep -Fq "$HELPER_BLOCK_BEGIN" "$RC_FILE" && ! grep -Fq "# >>> hermes-tmux aliases >>>" "$RC_FILE"; then
+  printf '\n%s\nalias gs="git status -s"\n%s\n' "$HELPER_BLOCK_BEGIN" "$HELPER_BLOCK_END" >> "$RC_FILE"
 fi
 EOF
 }
@@ -246,9 +256,9 @@ run_remote_bootstrap
 run_remote_bootstrap
 
 src_count="$(grep -Fc 'hermes-tmux.plugin.zsh' "${MOCK_REMOTE}/.zshrc")"
-alias_count="$(grep -Fc '# >>> hermes-tmux aliases >>>' "${MOCK_REMOTE}/.zshrc")"
+alias_count="$(grep -Fc '# >>> hermes-tmux remote helpers >>>' "${MOCK_REMOTE}/.zshrc")"
 assert_eq "$src_count" "1" "Remote ~/.zshrc source block is idempotent across repeated syncs"
-assert_eq "$alias_count" "1" "Remote ~/.zshrc alias block is idempotent across repeated syncs"
+assert_eq "$alias_count" "1" "Remote ~/.zshrc helper block is idempotent across repeated syncs"
 [[ -f "${MOCK_REMOTE}/.config/zsh/plugins/hermes-tmux/man/man1/hermes-tmux.1" ]] && pass "Remote plugin manpage synced cleanly"
 
 # 9. Verify real Neovim live-reload (autoread + checktime) in Pane 1

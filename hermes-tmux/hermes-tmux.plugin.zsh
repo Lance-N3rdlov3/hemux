@@ -5,6 +5,15 @@
 typeset -g HERMES_TMUX_VERSION="0.1.0"
 typeset -g HERMES_TMUX_PLUGIN_DIR="${0:A:h}"
 
+# Temporarily disable alias expansion while parsing function definitions so user
+# aliases (e.g. grep='rg', cat='bat', or global aliases like --help / NE / C)
+# never rewrite Hemux internals.
+typeset -gi _hw_restore_aliases=0
+if [[ -o aliases ]]; then
+  _hw_restore_aliases=1
+  setopt no_aliases
+fi
+
 typeset -g HERMES_TMUX_MAIN_WIDTH="${HERMES_TMUX_MAIN_WIDTH:-55%}"
 typeset -g HERMES_CMD="${HERMES_CMD:-}"
 typeset -g HERMES_LOG_FILE="${HERMES_LOG_FILE:-}"
@@ -379,24 +388,19 @@ RC_FILE="\${ZDOTDIR:-\$HOME}/.zshrc"
 touch "\$RC_FILE"
 SOURCE_LINE="[ -f \"\${PLUGIN_DIR}/hermes-tmux.plugin.zsh\" ] && source \"\${PLUGIN_DIR}/hermes-tmux.plugin.zsh\""
 if ! grep -Fq "hermes-tmux.plugin.zsh" "\$RC_FILE"; then
-  printf '\n# Hermes tmux Zsh plugin\n%s\n' "\$SOURCE_LINE" >> "\$RC_FILE"
+  printf '\n# >>> hermes-tmux loader >>>\n%s\n# <<< hermes-tmux loader <<<\n' "\$SOURCE_LINE" >> "\$RC_FILE"
 fi
 
-ALIAS_BLOCK_BEGIN="# >>> hermes-tmux aliases >>>"
-ALIAS_BLOCK_END="# <<< hermes-tmux aliases <<<"
-ALIAS_SNIPPET="\${ALIAS_BLOCK_BEGIN}
-alias hw='hermes-watch'
-alias hssh='hermes-ssh'
-alias hd='hermes-detach'
-alias hk='hermes-kill'
-alias hsync='hermes-sync'
+HELPER_BLOCK_BEGIN="# >>> hermes-tmux remote helpers >>>"
+HELPER_BLOCK_END="# <<< hermes-tmux remote helpers <<<"
+HELPER_SNIPPET="\${HELPER_BLOCK_BEGIN}
 alias gs='git status -s'
 alias gd='git diff'
 alias tl='tmux ls'
-\${ALIAS_BLOCK_END}"
+\${HELPER_BLOCK_END}"
 
-if ! grep -Fq "\$ALIAS_BLOCK_BEGIN" "\$RC_FILE"; then
-  printf '\n%s\n' "\$ALIAS_SNIPPET" >> "\$RC_FILE"
+if ! grep -Fq "\$HELPER_BLOCK_BEGIN" "\$RC_FILE" && ! grep -Fq "# >>> hermes-tmux aliases >>>" "\$RC_FILE"; then
+  printf '\n%s\n' "\$HELPER_SNIPPET" >> "\$RC_FILE"
 fi
 
 if [ -n "\$B64_TMUX" ]; then
@@ -621,3 +625,6 @@ alias hssh='hermes-ssh'
 alias hd='hermes-detach'
 alias hk='hermes-kill'
 alias hsync='hermes-sync'
+
+(( _hw_restore_aliases )) && setopt aliases
+unset _hw_restore_aliases

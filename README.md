@@ -192,18 +192,33 @@ Because the plugin lives in the `hermes-tmux/` subdirectory of this repository, 
 </details>
 
 <details>
-<summary><b>Method 4 — Symlink / Source Directly from a Local Repo Checkout</b></summary>
+<summary><b>Method 4 — Symlink Directly from a Local Repo Checkout (Live Dev Mode)</b></summary>
 
-Ideal if you want `git pull` inside your cloned `hemux` directory to update your live shell immediately:
+Ideal if you already have `hemux` cloned locally (or want `git pull` inside `~/Projects/hemux` to update your live shell immediately):
 
 ```zsh
-git clone https://github.com/Lance-N3rdlov3/hemux.git ~/Projects/hemux
+# 1. Symlink the repo's hermes-tmux directory into your resolved Zsh plugins path
 PLUGIN_ROOT="${ZSH_CUSTOM:-${ZDOTDIR:-${XDG_CONFIG_HOME:-$HOME/.config}/zsh}}/plugins"
 mkdir -p "$PLUGIN_ROOT"
-ln -sfn ~/Projects/hemux/hermes-tmux "$PLUGIN_ROOT/hermes-tmux"
-```
+rm -rf "$PLUGIN_ROOT/hermes-tmux"
+ln -sfn "$HOME/Projects/hemux/hermes-tmux" "$PLUGIN_ROOT/hermes-tmux"
 
-Then ensure `~/.zshrc` sources `$PLUGIN_ROOT/hermes-tmux/hermes-tmux.plugin.zsh` (or loads `hermes-tmux` via Oh My Zsh) and run `exec zsh`.
+# 2. Idempotently add the loader block to ~/.zshrc (if not already present)
+RC_FILE="${ZDOTDIR:-$HOME}/.zshrc"
+if ! grep -Fq "hermes-tmux.plugin.zsh" "$RC_FILE" 2>/dev/null; then
+  cat << 'EOF' >> "$RC_FILE"
+
+# >>> hermes-tmux loader >>>
+_hermes_plugin="${ZSH_CUSTOM:-${ZDOTDIR:-${XDG_CONFIG_HOME:-$HOME/.config}/zsh}}/plugins/hermes-tmux/hermes-tmux.plugin.zsh"
+[[ -f "$_hermes_plugin" ]] && source "$_hermes_plugin"
+unset _hermes_plugin
+# <<< hermes-tmux loader <<<
+EOF
+fi
+
+# 3. Reload Zsh
+exec zsh
+```
 
 </details>
 
@@ -237,7 +252,7 @@ hw                 # Launch the 3-pane flight deck in your current directory
   rm -rf "${ZSH_CUSTOM:-${ZDOTDIR:-${XDG_CONFIG_HOME:-$HOME/.config}/zsh}}/plugins/hermes-tmux"
   rm -f "${XDG_DATA_HOME:-$HOME/.local/share}/man/man1/hermes-tmux.1"
   ```
-  Then remove the `# >>> hermes-tmux loader >>>` (or `# >>> hermes-tmux aliases >>>`) block from `~/.zshrc`.
+  Then remove the `# >>> hermes-tmux loader >>>` (and any `# >>> hermes-tmux remote helpers >>>` / `# >>> hermes-tmux aliases >>>`) block from `~/.zshrc`.
 
 </details>
 
@@ -307,7 +322,7 @@ Host devbox
 ```
 
 > [!NOTE]
-> Once synced via `hsync <host>` or `hssh <host>`, remote shells also get convenience aliases inside an idempotent `# >>> hermes-tmux aliases >>>` block (`hw`, `hssh`, `hd`, `hk`, `hsync`, plus `gs`, `gd`, and `tl`). Running `hsync` 100 times will never duplicate a single line in `~/.zshrc`.
+> Once synced via `hsync <host>` or `hssh <host>`, the sourced plugin exposes `hw`, `hssh`, `hd`, `hk`, and `hsync` automatically, and remote shells also get convenience git/tmux shortcuts (`gs`, `gd`, `tl`) inside an idempotent `# >>> hermes-tmux remote helpers >>>` block. Running `hsync` 100 times will never duplicate a single line in `~/.zshrc`.
 
 ---
 
