@@ -163,12 +163,28 @@ _hw_stream_cmd() {
   local q_dir="${(q)dir}"
   if [[ -n "${HERMES_LOG_FILE:-}" && -e "${HERMES_LOG_FILE}" ]]; then
     print -r -- "tail -F ${(q)HERMES_LOG_FILE}"
-  elif command -v watchexec >/dev/null 2>&1; then
-    print -r -- "cd ${q_dir} && watchexec -c -n -- 'git status -s 2>/dev/null || ls -la; echo ---; git diff --stat 2>/dev/null || true'"
-  elif command -v watch >/dev/null 2>&1; then
-    print -r -- "cd ${q_dir} && watch -n 0.5 -c 'git status -s 2>/dev/null || ls -la; echo ---; git diff --stat 2>/dev/null || true'"
+    return 0
+  fi
+
+  local tool="${HERMES_DIFF_TOOL:-}"
+  if [[ -z "$tool" ]]; then
+    if command -v hunk >/dev/null 2>&1; then
+      tool="hunk"
+    elif command -v delta >/dev/null 2>&1; then
+      tool="delta"
+    else
+      tool="git-diff"
+    fi
+  fi
+
+  local git_prep="(git rev-parse --is-inside-work-tree >/dev/null 2>&1 || git init -q 2>/dev/null || true)"
+
+  if [[ "$tool" == "hunk" ]]; then
+    print -r -- "cd ${q_dir} && ${git_prep} && while true; do hunk diff --watch || sleep 1; done"
+  elif [[ "$tool" == "delta" ]]; then
+    print -r -- "cd ${q_dir} && ${git_prep} && while true; do clear; s=\$(git status --porcelain 2>/dev/null); if [ -n \"\$s\" ]; then echo \"\$s\"; echo '---'; ( git -c color.ui=always diff HEAD 2>/dev/null || git -c color.ui=always diff --color=always 2>/dev/null; for u in \$(git ls-files --others --exclude-standard 2>/dev/null); do [ -f \"\$u\" ] && git diff --no-index --color=always /dev/null \"\$u\" 2>/dev/null; done ) | delta; else echo \"[hemux] Watching \$(pwd) (delta)...\"; echo 'No working tree changes or new files.'; fi; sleep 1; done"
   else
-    print -r -- "cd ${q_dir} && while true; do clear; git status -s 2>/dev/null || ls -la; echo '---'; git diff --stat 2>/dev/null || true; sleep 1; done"
+    print -r -- "cd ${q_dir} && ${git_prep} && while true; do clear; s=\$(git status --porcelain 2>/dev/null); if [ -n \"\$s\" ]; then echo \"\$s\"; echo '---'; git -c color.ui=always diff HEAD 2>/dev/null || git -c color.ui=always diff --color=always 2>/dev/null; for u in \$(git ls-files --others --exclude-standard 2>/dev/null); do [ -f \"\$u\" ] && git diff --no-index --color=always /dev/null \"\$u\" 2>/dev/null; done; else echo \"[hemux] Watching \$(pwd) (git-diff)...\"; echo 'No working tree changes or new files.'; fi; sleep 1; done"
   fi
 }
 
@@ -179,7 +195,7 @@ Usage: hermes-watch [-h|--help] [target_dir|target_file] [session_name]  (alias:
 Creates or attaches/switches to a 3-pane tmux session for watching Hermes Agent:
   Pane 0 (left):         Hermes Agent TUI/CLI ($HERMES_CMD or hermes --tui)
   Pane 1 (top-right):    Neovim with live external-file reload (autoread + checktime)
-  Pane 2 (bottom-right): Live log ($HERMES_LOG_FILE) or git status/diff stream
+  Pane 2 (bottom-right): Live log ($HERMES_LOG_FILE) or diff watcher (hunk / delta / git-diff)
 
 Arguments:
   target_dir    Project directory or specific file to inspect (default: current directory)
@@ -188,7 +204,8 @@ Arguments:
 Environment:
   HERMES_TMUX_MAIN_WIDTH  Main pane width percentage (default: 55%)
   HERMES_CMD              Custom command to run in Pane 0
-  HERMES_LOG_FILE         Log file to tail in Pane 2 instead of git diff
+  HERMES_LOG_FILE         Log file to tail in Pane 2 instead of diff watcher
+  HERMES_DIFF_TOOL        Diff viewer override: hunk, delta, or git-diff (default: auto-detect)
 EOF
 }
 

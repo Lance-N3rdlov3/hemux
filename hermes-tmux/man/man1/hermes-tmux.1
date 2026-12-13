@@ -35,7 +35,7 @@ Runs
 with inline \fB\-\-cmd\fR / \fB\-c\fR flags enabling \fBautoread\fR, \fBupdatetime=300\fR, \fBchecktime\fR autocommands (\fBFocusGained\fR, \fBBufEnter\fR, \fBCursorHold\fR, \fBCursorHoldI\fR), and a lightweight 350ms \fBvim.uv\fR background poll so disk edits made by Hermes reload live\(emeven while your cursor stays focused in the Hermes prompt pane\(emwithout swap prompts or changes to \fBinit.lua\fR.
 .IP "\(bu" 3
 .B Bottom-Right Pane (Action & Diff Stream):
-Tails \fB$HERMES_LOG_FILE\fR when configured and present, or streams real-time workspace status and diffs via \fBwatchexec\fR, \fBwatch\fR, or a native shell loop.
+Tails \fB$HERMES_LOG_FILE\fR when configured and present, or runs an interactive diff watcher using \fBhunk\fR (preferred) or \fBdelta\fR, falling back to colored \fBgit-diff\fR. In a directory or repository, the watcher automatically monitors file creations and modifications, displaying their unified diffs live without verbose directory listings on startup.
 .SH COMMANDS
 .TP
 .B hermes-watch\fR [\fItarget_dir_or_file\fR] [\fIsession_name\fR]  (alias: \fBhw\fR)
@@ -61,7 +61,10 @@ Width of the left Hermes control pane in \fBmain-vertical\fR layout (default: \f
 Custom command executed in the left control pane instead of auto-detecting \fBhermes \-\-tui\fR / \fBhermes chat\fR.
 .TP
 .B HERMES_LOG_FILE
-Path to a tool or command log file. When set and present on disk, the bottom-right pane runs \fBtail \-F\fR on this file instead of the git diff watcher.
+Path to a tool or command log file. When set and present on disk, the bottom-right pane runs \fBtail \-F\fR on this file instead of the diff watcher.
+.TP
+.B HERMES_DIFF_TOOL
+Override the diff viewer used in the bottom-right pane. Allowed values: \fBhunk\fR, \fBdelta\fR, or \fBgit-diff\fR (default: auto-detected in that order).
 .TP
 .B HERMES_TMUX_NO_ATTACH
 When set to \fB1\fR, \fBhermes-watch\fR creates/verifies the 3-pane session in detached mode, prints the session name, and exits without attaching (useful for scripting, pre-warming workspaces, or CI tests).

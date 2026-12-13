@@ -76,7 +76,7 @@ Running `hw` (`hermes-watch`) inside a project spins up (or re-attaches/switches
 | :--- | :--- | :--- | :--- |
 | **Pane 0** | Left (`55%`) | `hermes --tui` | `$HERMES_CMD`, or `hermes chat` if `--tui` is absent |
 | **Pane 1** | Top-Right | `nvim` with inline `autoread` + `checktime` + `350ms` `vim.uv` poll | Opens target directory or a specific passed file; never alters `init.lua` |
-| **Pane 2** | Bottom-Right | `tail -F "$HERMES_LOG_FILE"` (when set & present) | Falls back in order: `watchexec`, then `watch -n 0.5 -c`, then a pure POSIX shell `git status` / `git diff` loop |
+| **Pane 2** | Bottom-Right | `tail -F "$HERMES_LOG_FILE"` (when set & present) | Diff watcher with live file creation and edit tracking: `hunk` (preferred) &rsaquo; `delta` &rsaquo; native colored `git-diff` |
 
 ---
 
@@ -93,57 +93,45 @@ On load, it automatically installs `hermes-tmux(1)` into `${XDG_DATA_HOME:-~/.lo
 | **`tmux`** (2.6+) | Multi-pane session multiplexer | `tmux -V` |
 | **`nvim`** (0.8+) | Live buffer viewer (`vim.uv` / `vim.loop` + `autoread`) | `nvim --version` |
 | **`hermes`** | [Hermes Agent](https://github.com/NousResearch/hermes-agent) CLI/TUI (or custom `$HERMES_CMD`) | `hermes --version` |
-| *Optional* | `git`, `watchexec` or `watch`, `ssh`, `tailscale`, `man` | Enhances diff streaming & remote sync |
+| *Diff tools* | **`hunk`** or **`delta`** (optional, falls back to `git-diff`) | `hunk --version` / `delta --version` |
+| *Remote* | `ssh`, `tailscale` (optional) | Enhances remote sync |
 
 <details>
-<summary><b>Need to install missing base tools (`tmux`, `neovim`, `git`, `watchexec`)?</b></summary>
+<summary><b>Need to install missing base tools (`tmux`, `neovim`, `git`, `hunk`)?</b></summary>
 
-- **Arch / Omarchy:** `sudo pacman -S --needed tmux neovim git watchexec`
-- **macOS (Homebrew):** `brew install tmux neovim git watchexec`
+- **Arch / Omarchy:** `sudo pacman -S --needed tmux neovim git hunk`
+- **macOS (Homebrew):** `brew install tmux neovim git hunk`
 - **Ubuntu / Debian:** `sudo apt update && sudo apt install -y tmux neovim git`
 - **Fedora:** `sudo dnf install -y tmux neovim git`
 
 </details>
 
-### 2. Install the Zsh Plugin
+### 2. Quick Install (Dedicated Installation Script)
 
-Hemux resolves your Zsh config directory in standard precedence order:  
-`$ZSH_CUSTOM` &rsaquo; `$ZDOTDIR` &rsaquo; `${XDG_CONFIG_HOME:-~/.config}/zsh`.
+Clone the repository and run the dedicated installer:
 
-<details open>
-<summary><b>Method 1 — Standalone / Native Zsh (Recommended, Zero Plugin Manager Required)</b></summary>
-
-Copy-paste this block into your Zsh terminal—it clones the plugin into your resolved Zsh directory and idempotently wires `~/.zshrc`:
-
-```zsh
-# 1. Clone Hemux and place hermes-tmux into your Zsh plugins directory
-PLUGIN_ROOT="${ZSH_CUSTOM:-${ZDOTDIR:-${XDG_CONFIG_HOME:-$HOME/.config}/zsh}}/plugins/hermes-tmux"
-rm -rf /tmp/hemux-install "$PLUGIN_ROOT"
-git clone --depth=1 https://github.com/Lance-N3rdlov3/hemux.git /tmp/hemux-install
-mkdir -p "$(dirname "$PLUGIN_ROOT")"
-cp -R /tmp/hemux-install/hermes-tmux "$PLUGIN_ROOT"
-rm -rf /tmp/hemux-install
+```bash
+git clone https://github.com/Lance-N3rdlov3/hemux.git
+cd hemux
+./install.sh
 ```
 
-```zsh
-# 2. Idempotently add the loader block to ~/.zshrc
-RC_FILE="${ZDOTDIR:-$HOME}/.zshrc"
-if ! grep -Fq "hermes-tmux.plugin.zsh" "$RC_FILE" 2>/dev/null; then
-  cat << 'EOF' >> "$RC_FILE"
+Or run via one-liner:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Lance-N3rdlov3/hemux/main/install.sh | bash
 ```
 
-```zsh
-# >>> hermes-tmux loader >>>
-_hermes_plugin="${ZSH_CUSTOM:-${ZDOTDIR:-${XDG_CONFIG_HOME:-$HOME/.config}/zsh}}/plugins/hermes-tmux/hermes-tmux.plugin.zsh"
-[[ -f "$_hermes_plugin" ]] && source "$_hermes_plugin"
-unset _hermes_plugin
-# <<< hermes-tmux loader <<<
-EOF
-fi
-```
+The installer:
+- Resolves your Zsh directory (`$ZSH_CUSTOM`, `$ZDOTDIR`, or `${XDG_CONFIG_HOME:-~/.config}/zsh`)
+- Copies the plugin and roff manpage user-scoped (**no sudo**)
+- Idempotently adds the loader and aliases blocks to `~/.zshrc`
+- Inspects your installed diff viewer (`hunk`, `delta`, or `git-diff`) and validates plugin syntax
+- Can cleanly uninstall anytime with `./install.sh --uninstall`
+
+Reload your shell after installing:
 
 ```zsh
-# 3. Reload Zsh
 exec zsh
 ```
 
@@ -340,7 +328,8 @@ Customize Hemux in `~/.zshrc` or per-invocation without editing plugin source:
 | :--- | :--- | :--- |
 | `HERMES_TMUX_MAIN_WIDTH` | `55%` | Width percentage of Pane 0 (Hermes control pane) in `main-vertical` layout. |
 | `HERMES_CMD` | *auto* | Override command for Pane 0 (defaults to `hermes --tui`, falling back to `hermes chat`). Works great for passing flags like `HERMES_CMD="hermes --tui --continue"`. |
-| `HERMES_LOG_FILE` | *(unset)* | When set to an existing file path, Pane 2 runs `tail -F "$HERMES_LOG_FILE"` instead of the workspace `git status` / `git diff` watcher. |
+| `HERMES_LOG_FILE` | *(unset)* | When set to an existing file path, Pane 2 runs `tail -F "$HERMES_LOG_FILE"` instead of the diff watcher. |
+| `HERMES_DIFF_TOOL` | *auto* | Override the diff viewer in Pane 2: `hunk`, `delta`, or `git-diff` (default: auto-detected in that order). Watches file creations and edits live. |
 | `HERMES_TMUX_NO_ATTACH` | `0` | Set to `1` to build the 3-pane session in the background, print its session name, and return without attaching (ideal for scripts and pre-warming). |
 | `ZSH_CUSTOM` / `ZDOTDIR` / `XDG_CONFIG_HOME` | *standard* | Respected in order when locating `plugins/hermes-tmux/hermes-tmux.plugin.zsh`. |
 | `XDG_DATA_HOME` | `~/.local/share` | Target root for rootless manual page installation (`$XDG_DATA_HOME/man/man1/hermes-tmux.1`) and `MANPATH` registration. |
