@@ -122,21 +122,24 @@ rm -rf /tmp/hemux-install "$PLUGIN_ROOT"
 git clone --depth=1 https://github.com/Lance-N3rdlov3/hemux.git /tmp/hemux-install
 mkdir -p "$(dirname "$PLUGIN_ROOT")"
 cp -R /tmp/hemux-install/hermes-tmux "$PLUGIN_ROOT"
-rm -rf /tmp/hemux-install
+rm -rf /tmp/hemux-install```
 
+```zsh
 # 2. Idempotently add the loader block to ~/.zshrc
 RC_FILE="${ZDOTDIR:-$HOME}/.zshrc"
 if ! grep -Fq "hermes-tmux.plugin.zsh" "$RC_FILE" 2>/dev/null; then
-  cat << 'EOF' >> "$RC_FILE"
+  cat << 'EOF' >> "$RC_FILE"```
 
+```zsh
 # >>> hermes-tmux loader >>>
 _hermes_plugin="${ZSH_CUSTOM:-${ZDOTDIR:-${XDG_CONFIG_HOME:-$HOME/.config}/zsh}}/plugins/hermes-tmux/hermes-tmux.plugin.zsh"
 [[ -f "$_hermes_plugin" ]] && source "$_hermes_plugin"
 unset _hermes_plugin
 # <<< hermes-tmux loader <<<
 EOF
-fi
+fi```
 
+```zsh
 # 3. Reload Zsh
 exec zsh
 ```
